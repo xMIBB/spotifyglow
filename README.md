@@ -1,1 +1,35 @@
-# spotifyglow
+# Spotify Glow
+
+A Tessera music tile with album artwork, a gradient that changes with the track, a seek bar and playback controls. It uses the media player you already have in Home Assistant.
+
+## Set up
+
+1. Unzip the download and copy the whole `spotify_glow` folder into `/config/tessera-plugins/` on your Home Assistant machine. The manifest should be at `/config/tessera-plugins/spotify_glow/tessera-plugin.yaml`.
+2. Open **Plugins** in Tessera, find **Spotify Glow**, select the screen and install the plugin. Tessera builds and updates the screen firmware.
+3. In the page editor, add **Spotify Glow** from **Plugins** and select your existing `media_player.spotify_…` entity in the tile inspector. Use **Whole page** for the largest cover and room for lyrics.
+
+The tile uses Tessera Plugin API 0.31. Supported controls depend on what the player reports to Home Assistant. For the official integration, start Spotify on an available Spotify Connect device if the player is idle. Some boards do not display pictures.
+
+## Lyrics (optional)
+
+1. Copy `home-assistant/spotify_glow_lyrics.yaml` to your Home Assistant packages directory. If you haven't enabled packages, follow the [Home Assistant packages guide](https://www.home-assistant.io/docs/configuration/packages/).
+2. In your copy of the package, replace every occurrence of `media_player.spotify_your_account` with the entity you chose in Tessera. Check your Home Assistant configuration and restart it.
+3. In the tile inspector choose `sensor.spotify_glow_lyric` under **Lyrics sensor**. Set the tile to **Whole page**. When LRCLIB has synced lyrics, the tile shows the current line. When only plain lyrics are available, it shows the first line. If there is no match, the text area stays blank.
+
+If packages are new to your installation, create `/config/packages/` and add the following to `configuration.yaml`. If there is already a `homeassistant:` section, add only the indented `packages:` line to that section.
+
+```yaml
+homeassistant:
+  packages: !include_dir_named packages
+```
+
+The lyrics package sends the title, artist, album and duration of the currently tracked song to [LRCLIB](https://lrclib.net/). It keeps the result in Home Assistant and sends just the current line to the tile. The core tile works with the Spotify integration's existing Home Assistant connection.
+
+## Instalacja w skrócie
+
+1. Rozpakuj ZIP. Skopiuj folder `spotify_glow` do `/config/tessera-plugins/` w Home Assistancie.
+2. W Tessera otwórz **Plugins**, wybierz **Spotify Glow**, zaznacz ekran i zainstaluj wtyczkę.
+3. W edytorze dodaj kafelek **Spotify Glow** i wybierz swoją encję `media_player.spotify_…`. Ustaw **Whole page**, żeby uzyskać dużą okładkę i miejsce na tekst.
+4. Jeśli chcesz mieć tekst piosenki, wgraj plik `home-assistant/spotify_glow_lyrics.yaml` jako pakiet Home Assistanta. Podmień w nim `media_player.spotify_your_account` na swoją encję, sprawdź konfigurację i zrestartuj HA. W ustawieniach kafelka wybierz `sensor.spotify_glow_lyric`.
+
+[Instrukcja Tessery](https://tessera-maxgramser.on-forge.com/docs/plugins) · [Spotify w Home Assistancie](https://www.home-assistant.io/integrations/spotify/)

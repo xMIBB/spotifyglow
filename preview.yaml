@@ -1,0 +1,47 @@
+tiles:
+  - tile: player
+    name: Playing
+    entity: media_player.spotify_demo
+    options: {lyrics: sensor.spotify_glow_lyric}
+    sizes: [2x2, 4x2, 4x4]
+  - tile: player
+    name: Paused
+    entity: media_player.spotify_paused
+    sizes: [2x2]
+  - tile: player
+    name: Idle
+    entity: media_player.spotify_idle
+    sizes: [2x2]
+
+states:
+  media_player.spotify_demo:
+    state: playing
+    attributes:
+      media_title: After the Rain
+      media_artist: Juniper Vale
+      media_content_id: spotify:track:preview_after_the_rain
+      media_position: 76
+      media_duration: 228
+      supported_features: 16435
+      entity_picture: /api/image/serve/spotify_glow_demo
+  media_player.spotify_paused:
+    state: paused
+    attributes:
+      media_title: A Place Between the City and the Sea
+      media_artist: North Pier
+      media_content_id: spotify:track:preview_north_pier
+      media_position: 36
+      media_duration: 191
+      supported_features: 16435
+      entity_picture: /api/image/serve/spotify_glow_demo
+  media_player.spotify_idle:
+    state: idle
+    attributes: {supported_features: 16435}
+  sensor.spotify_glow_lyric:
+    state: The city lights drift out to sea
+    attributes: {track: "spotify:track:preview_after_the_rain"}
+
+pictures:
+  /api/image/serve/spotify_glow_demo: preview/after-the-rain.png
+  "cover:media_player.spotify_demo": preview/after-the-rain.png
+  "cover:media_player.spotify_paused": preview/after-the-rain.png

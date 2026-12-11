@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "Spotify Glow",
+    "summary": "A Spotify player with album art, changing gradients and optional synced lyrics.",
+    "tile_name": "Spotify Glow",
+    "tile_example": "Now playing",
+    "lyrics": "Lyrics sensor",
+    "lyrics_hint": "Optional. Choose the Spotify Glow lyric sensor for the same player."
+  },
+  "screen": {
+    "playing": "Now playing",
+    "paused": "Paused",
+    "idle": "Nothing playing",
+    "start": "Play something on Spotify",
+    "choose": "Choose a Spotify player",
+    "offline": "Player unavailable",
+    "buffering": "Buffering"
+  }
+}

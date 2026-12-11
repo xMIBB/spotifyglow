@@ -1,0 +1,19 @@
+{
+  "app": {
+    "name": "Spotify Glow",
+    "summary": "Odtwarzacz Spotify z okładkami, zmiennym gradientem i opcjonalnym tekstem piosenki.",
+    "tile_name": "Spotify Glow",
+    "tile_example": "Teraz odtwarzane",
+    "lyrics": "Czujnik tekstu piosenki",
+    "lyrics_hint": "Opcjonalnie. Wybierz czujnik Spotify Glow przypisany do tego odtwarzacza."
+  },
+  "screen": {
+    "playing": "Teraz odtwarzane",
+    "paused": "Wstrzymano",
+    "idle": "Nic nie gra",
+    "start": "Włącz muzykę w Spotify",
+    "choose": "Wybierz odtwarzacz Spotify",
+    "offline": "Odtwarzacz niedostępny",
+    "buffering": "Buforowanie"
+  }
+}
