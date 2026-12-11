@@ -1,12 +1,13 @@
 {
   "app": {
-    "name": "Spotify Glow",
-    "summary": "A Spotify player with album art, changing gradients and optional synced lyrics.",
-    "tile_name": "Spotify Glow",
+    "name": "Spotify Lyrics",
+    "summary": "Spotify player with cover colors, synced lyrics and your music library.",
+    "tile_name": "Spotify Lyrics",
     "tile_example": "Now playing",
     "lyrics": "Lyrics sensor",
-    "lyrics_hint": "Optional. Choose the Spotify Glow lyric sensor for the same player.",
-    "lyrics_view": "Lyrics"
+    "lyrics_hint": "Optional. Choose the Spotify Lyrics lyric sensor for the same player.",
+    "lyrics_view": "Lyrics",
+    "library_view": "Spotify library"
   },
   "screen": {
     "playing": "Now playing",
@@ -18,10 +19,29 @@
     "buffering": "Buffering",
     "lyrics_button": "Lyrics",
     "player_button": "Player",
-    "player_title": "Spotify Glow",
+    "player_title": "Spotify Lyrics",
     "lyrics_choose": "Choose a lyrics sensor in the tile settings",
     "lyrics_offline": "Lyrics sensor unavailable",
     "lyrics_waiting": "Waiting for lyrics",
-    "lyrics_missing": "No lyrics found for this track"
+    "lyrics_missing": "No lyrics found for this track",
+    "library": "Library",
+    "library_loading": "Loading Spotify library",
+    "library_empty": "Nothing in this list",
+    "library_failed": "Could not open Spotify library",
+    "library_play": "Play",
+    "library_previous": "Previous",
+    "library_next": "Next",
+    "lyrics_retry": "Lyrics service unavailable. Retrying.",
+    "lyrics_metadata": "Waiting for Spotify track details",
+    "lyrics_intro": "Lyrics start soon",
+    "recently_played": "Recently played",
+    "playlists": "Playlists",
+    "artists": "Artists",
+    "albums": "Albums",
+    "liked_songs": "Liked songs",
+    "podcasts": "Podcasts",
+    "top_artists": "Top artists",
+    "top_tracks": "Top tracks",
+    "lyrics_mismatch": "Choose the lyrics sensor for this Spotify player"
   }
 }

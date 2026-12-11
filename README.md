@@ -1,12 +1,12 @@
-# Spotify Glow
+# Spotify Lyrics
 
-A Tessera music tile with album artwork, a gradient that changes with the track, a seek bar and playback controls. It uses the media player you already have in Home Assistant.
+A Tessera music tile with album artwork, an animated radial gradient based on the album cover, a seek bar and playback controls. The full-screen player's Library button opens the categories supported by your Home Assistant Spotify integration, including recently played tracks, playlists, artists, albums and liked songs. It uses the media player you already have in Home Assistant.
 
 ## Set up
 
 1. Unzip the download and copy the whole `spotify_glow` folder into `/config/tessera-plugins/` on your Home Assistant machine. The manifest should be at `/config/tessera-plugins/spotify_glow/tessera-plugin.yaml`.
-2. Open **Plugins** in Tessera, find **Spotify Glow**, select the screen and install the plugin. Tessera builds and updates the screen firmware.
-3. In the page editor, add **Spotify Glow** from **Plugins** and select your existing `media_player.spotify_…` entity in the tile inspector. Use **Whole page** for the largest cover and room for lyrics.
+2. Open **Plugins** in Tessera, find **Spotify Lyrics**, select the screen and install the plugin. Tessera builds and updates the screen firmware.
+3. In the page editor, add **Spotify Lyrics** from **Plugins** and select your existing `media_player.spotify_…` entity in the tile inspector. Use **Whole page** for the largest cover and room for lyrics.
 
 The tile uses Tessera Plugin API 0.31. Supported controls depend on what the player reports to Home Assistant. For the official integration, start Spotify on an available Spotify Connect device if the player is idle. Some boards do not display pictures.
 
@@ -16,9 +16,9 @@ Tap the cover, title or another free area of the tile to open the full-screen pl
 
 ## Update an existing installation
 
-Replace the existing `/config/tessera-plugins/spotify_glow/` folder with this version of the same folder. In the screen's **Plugins** tab open **Spotify Glow**, choose **Build again** (or install the offered update), and wait for the screen to return online. The existing tile and entity selections are reused.
+Replace the existing `/config/tessera-plugins/spotify_glow/` folder with this version of the same folder. In the screen's **Plugins** tab open **Spotify Lyrics**, choose **Build again** (or install the offered update), and wait for the screen to return online. The existing tile and entity selections are reused.
 
-The new lyrics view works with the earlier lyrics sensor. To show the previous and upcoming lines and more specific lookup status, update the optional Home Assistant package too. Keep the existing entity IDs and reapply your player entity in the new YAML before restarting Home Assistant.
+Update the optional Home Assistant lyrics package as well to get the new fallback lookup and clearer statuses. Keep the existing sensor IDs, reapply your player entity in the new YAML and restart Home Assistant. The library uses the existing media player and never asks for Spotify credentials.
 
 ## Lyrics (optional)
 
@@ -37,15 +37,15 @@ The lyrics package sends the title, artist, album and duration of the currently 
 
 ## Aktualizacja i używanie
 
-Podmień pliki w folderze `/config/tessera-plugins/spotify_glow/`. W zakładce **Plugins** ekranu wybierz **Spotify Glow → Build again** albo zainstaluj dostępną aktualizację.
+Podmień pliki w folderze `/config/tessera-plugins/spotify_glow/`. W zakładce **Plugins** ekranu wybierz **Spotify Lyrics → Build again** albo zainstaluj dostępną aktualizację.
 
-Dotknij okładki, tytułu lub tła kafelka, żeby otworzyć odtwarzacz na całym ekranie. W prawym dolnym rogu wybierz **Tekst**. Mikrofon na kafelku otwiera tekst od razu. Jeżeli czujnik jest już ustawiony, zachowasz swój wybór. Podmień również opcjonalny pakiet Home Assistanta, jeśli chcesz widzieć poprzedni i następny wers.
+Dotknij okładki, tytułu lub tła kafelka, żeby otworzyć odtwarzacz na całym ekranie. W prawym dolnym rogu wybierz **Tekst**. Mikrofon na kafelku otwiera tekst od razu. Jeżeli czujnik jest już ustawiony, zachowasz swój wybór. Podmień również pakiet tekstów w Home Assistancie i przywróć w nim identyfikator swojego odtwarzacza. W nowej wersji pakiet ma zapasowe wyszukiwanie tekstów. Przycisk **Biblioteka** w lewym dolnym rogu prowadzi do ostatnio odtwarzanych utworów, playlist i pozostałych kategorii udostępnionych przez Spotify.
 
 ## Instalacja w skrócie
 
 1. Rozpakuj ZIP. Skopiuj folder `spotify_glow` do `/config/tessera-plugins/` w Home Assistancie.
-2. W Tessera otwórz **Plugins**, wybierz **Spotify Glow**, zaznacz ekran i zainstaluj wtyczkę.
-3. W edytorze dodaj kafelek **Spotify Glow** i wybierz swoją encję `media_player.spotify_…`. Ustaw **Whole page**, żeby uzyskać dużą okładkę i miejsce na tekst.
+2. W Tessera otwórz **Plugins**, wybierz **Spotify Lyrics**, zaznacz ekran i zainstaluj wtyczkę.
+3. W edytorze dodaj kafelek **Spotify Lyrics** i wybierz swoją encję `media_player.spotify_…`. Ustaw **Whole page**, żeby uzyskać dużą okładkę i miejsce na tekst.
 4. Jeśli chcesz mieć tekst piosenki, wgraj plik `home-assistant/spotify_glow_lyrics.yaml` jako pakiet Home Assistanta. Podmień w nim `media_player.spotify_your_account` na swoją encję, sprawdź konfigurację i zrestartuj HA. W ustawieniach kafelka wybierz `sensor.spotify_glow_lyric`.
 
 [Instrukcja Tessery](https://tessera-maxgramser.on-forge.com/docs/plugins) · [Spotify w Home Assistancie](https://www.home-assistant.io/integrations/spotify/)

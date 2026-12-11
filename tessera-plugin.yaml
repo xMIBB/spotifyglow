@@ -1,5 +1,5 @@
 id: spotify_glow
-version: 0.2.0
+version: 0.3.0
 api: "0.31"
 icon: music-note
 maintainer: spotify-glow
@@ -9,21 +9,23 @@ topics: [media]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 24
+flash_kb: 36
 
 permissions:
+  ha_commands: ["call_service:media_player.browse_media"]
   home_assistant_actions:
     - media_player.media_play_pause
     - media_player.media_previous_track
     - media_player.media_next_track
     - media_player.media_seek
+    - media_player.play_media
 
 tiles:
   - id: player
     name: tile_name
     icon: music-note
     sizes: {min: 2x2, max: 4x4, full: true}
-    memory: 2200
+    memory: 14400
     pictures: 1
     domains: [media_player]
     attributes: [media_title, media_artist, media_content_id, media_duration, media_position, media_position_updated_at, supported_features]
@@ -32,11 +34,12 @@ tiles:
       - id: lyrics
         kind: entity
         domains: [sensor]
-        attributes: [track, previous, next, lookup]
+        attributes: [track, title, artist, previous, next, lookup]
         label: lyrics
         hint: lyrics_hint
 
 cards:
   - {id: now_playing, name: tile_name, wide: true, pictures: 1}
-  - {id: lyrics, name: lyrics_view, wide: true}
-  - {id: tile_lyrics, name: lyrics_view, wide: true}
+  - {id: lyrics, name: lyrics_view, wide: true, pictures: 1}
+  - {id: tile_lyrics, name: lyrics_view, wide: true, pictures: 1}
+  - {id: library, name: library_view, wide: true}

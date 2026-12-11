@@ -1,12 +1,13 @@
 {
   "app": {
-    "name": "Spotify Glow",
-    "summary": "Odtwarzacz Spotify z okładkami, zmiennym gradientem i opcjonalnym tekstem piosenki.",
-    "tile_name": "Spotify Glow",
+    "name": "Spotify Lyrics",
+    "summary": "Odtwarzacz Spotify z kolorami okładki, zsynchronizowanym tekstem i biblioteką.",
+    "tile_name": "Spotify Lyrics",
     "tile_example": "Teraz odtwarzane",
     "lyrics": "Czujnik tekstu piosenki",
-    "lyrics_hint": "Opcjonalnie. Wybierz czujnik Spotify Glow przypisany do tego odtwarzacza.",
-    "lyrics_view": "Tekst piosenki"
+    "lyrics_hint": "Opcjonalnie. Wybierz czujnik Spotify Lyrics przypisany do tego odtwarzacza.",
+    "lyrics_view": "Tekst piosenki",
+    "library_view": "Biblioteka Spotify"
   },
   "screen": {
     "playing": "Teraz odtwarzane",
@@ -18,10 +19,29 @@
     "buffering": "Buforowanie",
     "lyrics_button": "Tekst",
     "player_button": "Odtwarzacz",
-    "player_title": "Spotify Glow",
+    "player_title": "Spotify Lyrics",
     "lyrics_choose": "Wybierz czujnik tekstu w ustawieniach kafelka",
     "lyrics_offline": "Czujnik tekstu niedostępny",
     "lyrics_waiting": "Czekam na tekst",
-    "lyrics_missing": "Brak tekstu dla tego utworu"
+    "lyrics_missing": "Brak tekstu dla tego utworu",
+    "library": "Biblioteka",
+    "library_loading": "Wczytuję bibliotekę Spotify",
+    "library_empty": "Ta lista jest pusta",
+    "library_failed": "Nie udało się otworzyć biblioteki Spotify",
+    "library_play": "Odtwórz",
+    "library_previous": "Wstecz",
+    "library_next": "Dalej",
+    "lyrics_retry": "Serwis tekstów niedostępny. Ponowię próbę.",
+    "lyrics_metadata": "Czekam na dane utworu ze Spotify",
+    "lyrics_intro": "Tekst pojawi się za chwilę",
+    "recently_played": "Ostatnio odtwarzane",
+    "playlists": "Playlisty",
+    "artists": "Wykonawcy",
+    "albums": "Albumy",
+    "liked_songs": "Polubione utwory",
+    "podcasts": "Podcasty",
+    "top_artists": "Najczęstsi wykonawcy",
+    "top_tracks": "Najczęstsze utwory",
+    "lyrics_mismatch": "Wybierz czujnik tekstu dla tej encji Spotify"
   }
 }

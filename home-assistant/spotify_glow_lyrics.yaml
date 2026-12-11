@@ -4,9 +4,18 @@ rest_command:
     url: >-
       https://lrclib.net/api/get?track_name={{ title | urlencode }}&artist_name={{ artist | urlencode }}&album_name={{ album | urlencode }}&duration={{ duration }}
     method: get
-    timeout: 8
+    timeout: 7
     headers:
-      User-Agent: "Spotify Glow/0.2.0 (Tessera Home Assistant plugin)"
+      User-Agent: "Spotify Lyrics/0.3.0 (https://github.com/xMIBB/spotifyglow)"
+      Accept: "application/json"
+
+  spotify_glow_lrclib_search:
+    url: >-
+      https://lrclib.net/api/search?track_name={{ title | urlencode }}&artist_name={{ artist | urlencode }}
+    method: get
+    timeout: 7
+    headers:
+      User-Agent: "Spotify Lyrics/0.3.0 (https://github.com/xMIBB/spotifyglow)"
       Accept: "application/json"
 
 template:
@@ -15,50 +24,100 @@ template:
         event: start
       - trigger: state
         entity_id: media_player.spotify_your_account
+        to: [playing, paused]
+      - trigger: state
+        entity_id: media_player.spotify_your_account
         attribute: media_content_id
       - trigger: state
         entity_id: media_player.spotify_your_account
-        attribute: media_duration
+        attribute: media_title
       - trigger: time_pattern
-        minutes: "/10"
+        minutes: "/5"
     actions:
       - variables:
           player: media_player.spotify_your_account
+          cache: sensor.spotify_glow_lyrics_cache
           track: "{{ state_attr(player, 'media_content_id') | default('', true) }}"
           title: "{{ state_attr(player, 'media_title') | default('', true) }}"
           artist: "{{ state_attr(player, 'media_artist') | default('', true) }}"
           album: "{{ state_attr(player, 'media_album_name') | default('', true) }}"
           duration: "{{ state_attr(player, 'media_duration') | int(0) }}"
-          lyrics_reply: {}
+          identity: "{{ track or (title ~ ' / ' ~ artist) }}"
+          exact_reply: {}
+          search_reply: {}
       - condition: template
         value_template: >-
-          {{ track.startswith('spotify:track:') and title and artist and album and duration > 0
-             and (track != state_attr('sensor.spotify_glow_lyrics_cache', 'track')
-                  or not states('sensor.spotify_glow_lyrics_cache') in ['ready', 'missing']) }}
-      - action: rest_command.spotify_glow_lrclib
-        continue_on_error: true
-        data:
-          title: "{{ title }}"
-          artist: "{{ artist }}"
-          album: "{{ album }}"
-          duration: "{{ duration }}"
-        response_variable: lyrics_reply
+          {{ states(player) in ['playing', 'paused'] and title and artist
+             and state_attr(player, 'media_content_type') not in ['podcast', 'episode']
+             and (identity != state_attr(cache, 'identity') or states(cache) not in ['ready', 'missing']) }}
+      - if:
+          - condition: template
+            value_template: "{{ album and duration > 0 }}"
+        then:
+          - action: rest_command.spotify_glow_lrclib
+            continue_on_error: true
+            data:
+              title: "{{ title }}"
+              artist: "{{ artist }}"
+              album: "{{ album }}"
+              duration: "{{ duration }}"
+            response_variable: exact_reply
       - variables:
-          lyric_record: >-
-            {{ lyrics_reply.get('content', {}) if lyrics_reply.get('status') == 200
-               and lyrics_reply.get('content') is mapping else {} }}
+          exact: >-
+            {{ exact_reply.get('content', {}) if exact_reply.get('status') == 200 and
+               exact_reply.get('content') is mapping else {} }}
+      - if:
+          - condition: template
+            value_template: "{{ not (exact.get('syncedLyrics') or exact.get('plainLyrics') or exact.get('instrumental')) }}"
+        then:
+          - action: rest_command.spotify_glow_lrclib_search
+            continue_on_error: true
+            data:
+              title: "{{ title }}"
+              artist: "{{ artist.split(',')[0] | trim }}"
+            response_variable: search_reply
+      - variables:
+          record: |-
+            {% set match = namespace(record=exact, score=-1) %}
+            {% if search_reply.get('status') == 200 and search_reply.get('content') is sequence %}
+              {% set norm_title = title | lower | regex_replace('[^\w]+', '') %}
+              {% set norm_artist = artist.split(',')[0] | lower | regex_replace('[^\w]+', '') %}
+              {% for item in search_reply.content if item is mapping %}
+                {% set same_title = norm_title == (item.get('trackName', '') | lower | regex_replace('[^\w]+', '')) %}
+                {% set found_artist = item.get('artistName', '') | lower | regex_replace('[^\w]+', '') %}
+                {% set same_artist = norm_artist and (found_artist == norm_artist or found_artist.startswith(norm_artist ~ 'feat') or
+                     (item.get('artistName', '').split(',')[0] | lower | regex_replace('[^\w]+', '')) == norm_artist) %}
+                {% set item_duration = item.get('duration') | float(0) %}
+                {% set difference = (item_duration - duration) | abs %}
+                {% if same_title and same_artist and (not duration or (item_duration and difference <= 8))
+                      and (item.get('syncedLyrics') or item.get('plainLyrics') or item.get('instrumental')) %}
+                  {% set same_album = album and album | lower == item.get('albumName', '') | lower %}
+                  {% set score = (20 if item.get('syncedLyrics') else 0) + (9 if same_album else 0) - (difference if duration else 0) %}
+                  {% if not match.record or score > match.score %}
+                    {% set match.record = item %}
+                    {% set match.score = score %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+            {{- match.record -}}
+      - condition: template
+        value_template: >-
+          {{ (state_attr(player, 'media_content_id') or
+              ((state_attr(player, 'media_title') or '') ~ ' / ' ~ (state_attr(player, 'media_artist') or ''))) == identity }}
     sensor:
       - name: Spotify Glow lyrics cache
         default_entity_id: sensor.spotify_glow_lyrics_cache
         unique_id: spotify_glow_lyrics_cache
         state: >-
-          {{ 'ready' if lyric_record.get('syncedLyrics') or lyric_record.get('plainLyrics')
-             else 'missing' if lyrics_reply.get('status') in [200, 404] else 'retry' }}
+          {{ 'ready' if record.get('syncedLyrics') or record.get('plainLyrics')
+             else 'missing' if record.get('instrumental') or search_reply.get('status') in [200, 404]
+             else 'retry' }}
         attributes:
-          track: "{{ track }}"
-          synced: "{{ lyric_record.get('syncedLyrics') | default('', true) }}"
+          identity: "{{ identity }}"
+          synced: "{{ record.get('syncedLyrics') | default('', true) }}"
           plain_first_line: >-
-            {% set text = lyric_record.get('plainLyrics') | default('', true) | trim %}
+            {% set text = record.get('plainLyrics') | default('', true) | trim %}
             {{ text.splitlines()[0] if text else '' }}
 
   - triggers:
@@ -73,11 +132,17 @@ template:
           player: media_player.spotify_your_account
           cache: sensor.spotify_glow_lyrics_cache
           track: "{{ state_attr(player, 'media_content_id') | default('', true) }}"
+          title: "{{ state_attr(player, 'media_title') | default('', true) }}"
+          artist: "{{ state_attr(player, 'media_artist') | default('', true) }}"
+          identity: "{{ track or (title ~ ' / ' ~ artist) }}"
           synced: "{{ state_attr(cache, 'synced') | default('', true) }}"
-          active: "{{ track and states(player) in ['playing', 'paused'] }}"
-          same_track: "{{ active and track == state_attr(cache, 'track') }}"
+          active: "{{ states(player) in ['playing', 'paused'] }}"
+          supported: "{{ state_attr(player, 'media_content_type') not in ['podcast', 'episode'] }}"
+          same_track: "{{ active and identity == state_attr(cache, 'identity') }}"
       - variables:
-          lookup: "{{ states(cache) if same_track else 'waiting' }}"
+          lookup: >-
+            {{ 'idle' if not active else 'missing' if not supported else
+               'metadata' if not title or not artist else states(cache) if same_track else 'waiting' }}
           lyric_lines: |-
             {% set lines = namespace(previous='', current='', next='', current_at=-1) %}
             {% if same_track and not synced %}
@@ -117,6 +182,8 @@ template:
         state: "{{ lyric_lines.current }}"
         attributes:
           track: "{{ track if active else '' }}"
+          title: "{{ title if active else '' }}"
+          artist: "{{ artist if active else '' }}"
           lookup: "{{ lookup }}"
           previous: "{{ lyric_lines.previous }}"
           next: "{{ lyric_lines.next }}"

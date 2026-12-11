@@ -49,3 +49,18 @@ pictures:
   /api/image/serve/spotify_glow_demo: preview/after-the-rain.png
   "cover:media_player.spotify_demo": preview/after-the-rain.png
   "cover:media_player.spotify_paused": preview/after-the-rain.png
+
+cards:
+  - {card: library, entity: media_player.spotify_demo}
+
+commands:
+  "call_service:media_player.browse_media":
+    media_player.spotify_demo:
+      title: Spotify library
+      children:
+        - { title: Recently played, media_content_type: spotify_current_user_recently_played, media_content_id: current_user_recently_played, can_expand: true }
+        - { title: Playlists, media_content_type: spotify_current_user_playlists, media_content_id: current_user_playlists, can_expand: true }
+        - { title: Artists, media_content_type: spotify_current_user_followed_artists, media_content_id: current_user_followed_artists, can_expand: true }
+        - { title: Albums, media_content_type: spotify_current_user_saved_albums, media_content_id: current_user_saved_albums, can_expand: true }
+        - { title: Liked songs, media_content_type: spotify_current_user_saved_tracks, media_content_id: current_user_saved_tracks, can_expand: true }
+        - { title: Top tracks, media_content_type: spotify_current_user_top_tracks, media_content_id: current_user_top_tracks, can_expand: true }
