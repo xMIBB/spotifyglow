@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstring>
 
 namespace esphome::spotify_glow {
@@ -150,7 +149,7 @@ void animate_progress(lv_obj_t *fill, int width, bool slide) {
 
 struct Glow::Surface {
   lv_image_dsc_t descriptor{};
-  int side = 0;
+  int count = 0;
   struct PixelWeights { uint8_t center, outer; };
   PixelWeights *weights = nullptr;
   lv_color_t *pixels = nullptr;
@@ -163,32 +162,37 @@ Glow::~Glow() {
 void Glow::open(lv_obj_t *background, int width, int height) {
   background_ = background;
   if (glass_kind::still()) return;
-  const int side = ui::pictures() ? 48 : 26;
-  const size_t count = side * side;
+  const int columns = ui::pictures() ? 56 : 28;
+  const int rows = ui::pictures() ? 36 : 20;
+  const size_t count = columns * rows;
   const size_t bytes = sizeof(Surface) + count * (sizeof(Surface::PixelWeights) + sizeof(lv_color_t));
   void *memory = roomy::allocate(bytes);
   if (!memory) return;
   surface_ = new (memory) Surface();
-  surface_->side = side;
+  surface_->count = count;
   surface_->pixels = reinterpret_cast<lv_color_t *>(surface_ + 1);
   surface_->weights = reinterpret_cast<Surface::PixelWeights *>(surface_->pixels + count);
-  for (int y = 0; y < side; ++y) {
-    for (int x = 0; x < side; ++x) {
-      const float dx = (2.f * x / (side - 1) - 1.f);
-      const float dy = (2.f * y / (side - 1) - 1.f);
-      const float radius = std::min(1.f, std::sqrt(dx * dx + dy * dy) / 1.17f);
-      const float glow = (1.f - radius) * std::sqrt(1.f - radius);
-      const float edge = radius * (1.f - radius);
-      surface_->weights[y * side + x] = {static_cast<uint8_t>(glow * 182.f + 4.f),
-                                         static_cast<uint8_t>(edge * 300.f)};
+  for (int y = 0; y < rows; ++y) {
+    for (int x = 0; x < columns; ++x) {
+      const float dx = 2.f * x / (columns - 1) - 1.f;
+      const float dy = 2.f * y / (rows - 1) - 1.f;
+      // The center color follows the rectangular surface, including its corners.
+      // A diagonal wash adds the second cover color without forming a ring.
+      const float horizontal = dx * dx;
+      const float vertical = dy * dy;
+      const float fade = (1.f - horizontal) * (1.f - vertical);
+      const float spread = fade * fade * (3.f - 2.f * fade);
+      const float wash = (2.f + dx + 0.6f * dy) / 3.6f;
+      surface_->weights[y * columns + x] = {static_cast<uint8_t>(21.f + spread * 112.f),
+                                            static_cast<uint8_t>(19.f + wash * 49.f)};
     }
   }
   auto &d = surface_->descriptor;
   d.header.magic = LV_IMAGE_HEADER_MAGIC;
   d.header.cf = LV_COLOR_FORMAT_RGB888;
-  d.header.w = side;
-  d.header.h = side;
-  d.header.stride = side * sizeof(lv_color_t);
+  d.header.w = columns;
+  d.header.h = rows;
+  d.header.stride = columns * sizeof(lv_color_t);
   d.data_size = count * sizeof(lv_color_t);
   d.data = reinterpret_cast<const uint8_t *>(surface_->pixels);
 
@@ -223,8 +227,7 @@ void Glow::render(int32_t amount) {
     lv_obj_set_style_bg_color(background_, base, 0);
   } else {
     const auto *weights = surface_->weights;
-    const int count = surface_->side * surface_->side;
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < surface_->count; ++i) {
       const auto edge = lv_color_mix(shown_.outer, base, weights[i].outer);
       surface_->pixels[i] = lv_color_mix(shown_.center, edge, weights[i].center);
     }

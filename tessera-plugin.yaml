@@ -1,5 +1,5 @@
 id: spotify_glow
-version: 0.3.0
+version: 0.3.1
 api: "0.31"
 icon: music-note
 maintainer: spotify-glow
@@ -34,7 +34,8 @@ tiles:
       - id: lyrics
         kind: entity
         domains: [sensor]
-        attributes: [track, title, artist, previous, next, lookup]
+        default: sensor.spotify_glow_lyric
+        attributes: [track, title, artist, current, previous, next, lookup]
         label: lyrics
         hint: lyrics_hint
 

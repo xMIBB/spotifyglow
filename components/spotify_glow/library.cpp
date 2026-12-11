@@ -41,6 +41,7 @@ LibraryCard::Button LibraryCard::button(int x, int y, int width, int height, con
   auto *surface = ui::block(background_, theme::INSTRUMENT_LINE);
   lv_obj_set_pos(surface, x, y);
   lv_obj_set_size(surface, width, height);
+  if (icon) lv_obj_set_style_radius(surface, LV_RADIUS_CIRCLE, 0);
   ui::takes_taps(surface);
   const auto font = icon ? Font::ICON_SMALL : Font::BODY;
   auto *caption = ui::label(surface, font, theme::INSTRUMENT_INK);
@@ -79,9 +80,9 @@ void LibraryCard::open(const tessera::CardContext &c) {
   status_ = ui::text(background_, Font::BODY, theme::INSTRUMENT_GLOW);
   lv_obj_set_pos(status_, pad, first + gap);
   lv_obj_set_size(status_, width, ui::line_height(Font::BODY) * 2);
-  const int nav = std::max(key, std::min(width / 3, ui::px(102)));
-  previous_ = button(pad, footer, nav, key, plugin_->text("library_previous"));
-  next_ = button(c.width - pad - nav, footer, nav, key, plugin_->text("library_next"));
+  const int nav = key;
+  previous_ = button(pad, footer, nav, key, ui::icon(0xF0141).c_str(), true);
+  next_ = button(c.width - pad - nav, footer, nav, key, ui::icon(0xF0142).c_str(), true);
   page_label_ = ui::label(background_, Font::BODY, theme::INSTRUMENT_MUTED);
   lv_obj_set_pos(page_label_, pad + nav, footer + (key - ui::line_height(Font::BODY)) / 2);
   lv_obj_set_width(page_label_, width - nav * 2);

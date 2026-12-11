@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Blend cover colors across the full player surface, with a soft center and tinted edges.
+- Use microphone, menu, music note and arrow icons for player and library navigation.
+- Default to the Spotify Lyrics sensor and improve lyric lookups and recovery after track changes.
+
 ## 0.3.0
 
 - Rename the plugin to Spotify Lyrics and keep existing tile IDs.

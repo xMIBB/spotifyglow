@@ -5,6 +5,7 @@
 #include "esphome/core/hal.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -38,6 +39,7 @@ struct Key {
   Box box;
   lv_obj_t *surface = nullptr;
   lv_obj_t *icon = nullptr;
+  std::array<lv_obj_t *, 3> strokes{};
 };
 
 lv_obj_t *label(lv_obj_t *parent, Font font, theme::Role color, int x, int y, int width,
@@ -49,19 +51,36 @@ lv_obj_t *label(lv_obj_t *parent, Font font, theme::Role color, int x, int y, in
   return object;
 }
 
-Key text_key(lv_obj_t *parent, const Box &area, const char *text, Font font = Font::BODY) {
-  auto *surface = ui::block(parent, theme::INSTRUMENT_LINE);
+Key icon_key(lv_obj_t *parent, const Box &area, uint32_t glyph, Font font, bool primary = false) {
+  auto *surface = ui::block(parent, primary ? theme::INSTRUMENT_GLOW : theme::INSTRUMENT_LINE);
   area.place(surface);
-  auto *caption = label(surface, font, theme::INSTRUMENT_INK, 0,
-                        (area.h - ui::line_height(font)) / 2, area.w, LV_TEXT_ALIGN_CENTER);
-  ui::set_text(caption, text);
+  lv_obj_set_style_radius(surface, LV_RADIUS_CIRCLE, 0);
   ui::takes_taps(surface);
-  return {area, surface, caption};
+  Key key{area, surface};
+  if (glyph) {
+    key.icon = label(surface, font, primary ? theme::INSTRUMENT : theme::INSTRUMENT_INK,
+                     0, (area.h - ui::line_height(font)) / 2, area.w, LV_TEXT_ALIGN_CENTER);
+    ui::set_text(key.icon, ui::icon(glyph));
+  } else {
+    // The menu glyph is not present in every Tessera firmware font.
+    const int width = area.w * 2 / 5, height = std::max(2, ui::px(2));
+    const int space = std::max(height + 1, area.h / 8);
+    for (int i = 0; i < 3; ++i) {
+      auto *stroke = ui::block(surface, theme::INSTRUMENT_INK);
+      Box{(area.w - width) / 2, (area.h - height) / 2 + (i - 1) * space, width, height}.place(stroke);
+      lv_obj_set_style_radius(stroke, LV_RADIUS_CIRCLE, 0);
+      lv_obj_remove_flag(stroke, LV_OBJ_FLAG_CLICKABLE);
+      key.strokes[i] = stroke;
+    }
+  }
+  return key;
 }
 
-void paint_key(const Key &key) {
-  ui::set_fill(key.surface, tessera::Tone::NORMAL, theme::INSTRUMENT_LINE);
-  ui::set_color(key.icon, theme::INSTRUMENT_INK);
+void paint_key(const Key &key, bool primary = false) {
+  ui::set_fill(key.surface, tessera::Tone::NORMAL, primary ? theme::INSTRUMENT_GLOW : theme::INSTRUMENT_LINE);
+  if (key.icon) ui::set_color(key.icon, primary ? theme::INSTRUMENT : theme::INSTRUMENT_INK);
+  for (auto *stroke : key.strokes)
+    if (stroke) ui::set_fill(stroke, tessera::Tone::NORMAL, theme::INSTRUMENT_INK);
 }
 
 void set_visible(lv_obj_t *object, bool visible) {
@@ -71,6 +90,11 @@ void set_visible(lv_obj_t *object, bool visible) {
 
 bool usable_lyric(const char *line) {
   return *line && std::strcmp(line, "unknown") && std::strcmp(line, "unavailable");
+}
+
+const char *current_lyric(JsonObjectConst lyrics) {
+  const char *current = lyrics["attributes"]["current"] | "";
+  return *current ? current : (lyrics["state"] | "");
 }
 
 bool same_lyric_track(JsonObjectConst data) {
@@ -245,22 +269,14 @@ class PlayerView {
     const int controls_w = expanded ? player_w : player_w - key_size - gap;
     const int spacing = std::min(key_size + gap, (controls_w - key_size) / 2);
     const int key_x = player_x + (controls_w - key_size) / 2;
-    create_key(previous_, {key_x - spacing, key_y, key_size, key_size}, PREVIOUS_ICON, icon_font, false);
-    create_key(play_, {key_x, key_y, key_size, key_size}, PLAY_ICON, icon_font, true);
-    create_key(next_, {key_x + spacing, key_y, key_size, key_size}, NEXT_ICON, icon_font, false);
+    previous_ = icon_key(background_, {key_x - spacing, key_y, key_size, key_size}, PREVIOUS_ICON, icon_font);
+    play_ = icon_key(background_, {key_x, key_y, key_size, key_size}, PLAY_ICON, icon_font, true);
+    next_ = icon_key(background_, {key_x + spacing, key_y, key_size, key_size}, NEXT_ICON, icon_font);
 
-    if (expanded) {
-      const auto *caption = plugin_->text("lyrics_button");
-      const int button_w = std::max(key_size, ui::text_width(caption, Font::BODY) + 2 * gap);
-      lyrics_key_ = text_key(background_, {width - margin - button_w, height - margin - key_size, button_w, key_size},
-                             caption);
-      const auto *library = plugin_->text("library");
-      const int library_w = std::min(inner_w - button_w - gap, ui::text_width(library, Font::BODY) + 2 * gap);
-      library_key_ = text_key(background_, {margin, height - margin - key_size, library_w, key_size}, library);
-    } else {
-      lyrics_key_ = text_key(background_, {width - margin - key_size, height - margin - key_size, key_size, key_size},
-                             ui::icon(LYRICS_ICON).c_str(), icon_font);
-    }
+    const int footer_y = height - margin - key_size;
+    lyrics_key_ = icon_key(background_, {width - margin - key_size, footer_y, key_size, key_size},
+                          LYRICS_ICON, icon_font);
+    if (expanded) library_key_ = icon_key(background_, {margin, footer_y, key_size, key_size}, 0, icon_font);
 
     if (show_lyrics) {
       lyric_ = ui::text(background_, Font::BODY, theme::INSTRUMENT_GLOW);
@@ -307,7 +323,7 @@ class PlayerView {
 
     if (lyric_) {
       const auto lyrics = data["entities"]["lyrics"];
-      const char *line = lyrics["state"] | "";
+      const char *line = current_lyric(lyrics.as<JsonObjectConst>());
       transition_text(lyric_, has_track && same_lyric_track(data) && usable_lyric(line) ? line : "", true);
     }
   }
@@ -365,27 +381,14 @@ class PlayerView {
     }
     ui::set_fill(track_, tessera::Tone::NORMAL, theme::INSTRUMENT_MUTED);
     ui::set_fill(fill_, tessera::Tone::NORMAL, theme::INSTRUMENT_GLOW);
-    for (auto *key : {&previous_, &play_, &next_}) {
-      const bool primary = key == &play_;
-      ui::set_fill(key->surface, tessera::Tone::NORMAL, primary ? theme::INSTRUMENT_GLOW : theme::INSTRUMENT_LINE);
-      ui::set_color(key->icon, primary ? theme::INSTRUMENT : theme::INSTRUMENT_INK);
-    }
+    paint_key(previous_);
+    paint_key(play_, true);
+    paint_key(next_);
   }
 
  private:
   void open_card(const char *id) {
     tessera::open_card(plugin_->plugin_id(), id, entity_.c_str(), tile_, plugin_->text("player_title"));
-  }
-
-  void create_key(Key &key, const Box &area, uint32_t glyph, Font font, bool primary) {
-    key.box = area;
-    key.surface = ui::block(background_, primary ? theme::INSTRUMENT_GLOW : theme::INSTRUMENT_LINE);
-    area.place(key.surface);
-    lv_obj_set_style_radius(key.surface, LV_RADIUS_CIRCLE, 0);
-    key.icon = label(key.surface, font, primary ? theme::INSTRUMENT : theme::INSTRUMENT_INK,
-                     0, (area.h - ui::line_height(font)) / 2, area.w, LV_TEXT_ALIGN_CENTER);
-    ui::set_text(key.icon, ui::icon(glyph));
-    ui::takes_taps(key.surface);
   }
 
   const tessera::Plugin *plugin_;
@@ -456,10 +459,8 @@ class LyricsCard : public tessera::Card {
     title_ = label(background_, Font::TITLE, theme::INSTRUMENT_INK, metadata_x, margin, metadata_w);
     ui::marquee(title_);
     artist_ = label(background_, Font::BODY, theme::INSTRUMENT_MUTED, metadata_x, margin + title_h, metadata_w);
-    const auto *caption = plugin_->text("player_button");
-    const int button_w = std::max(key_h, ui::text_width(caption, Font::BODY) + 2 * gap);
-    player_key_ = text_key(background_, {c.width - margin - button_w, c.height - margin - key_h, button_w, key_h},
-                           caption);
+    player_key_ = icon_key(background_, {c.width - margin - key_h, c.height - margin - key_h, key_h, key_h},
+                           MUSIC_ICON, Font::ICON_SMALL);
 
     const int area_y = margin + title_h + body_h + gap;
     const int area_h = c.height - margin - key_h - gap - area_y;
@@ -482,7 +483,7 @@ class LyricsCard : public tessera::Card {
     const char *title = attrs["media_title"] | "";
     const char *state = data["state"] | "";
     const char *track = attrs["media_content_id"] | "";
-    const char *line = lyrics["state"] | "";
+    const char *line = current_lyric(lyrics);
     const char *status = lyrics["attributes"]["lookup"] | "";
     const bool active = !std::strcmp(state, "playing") || !std::strcmp(state, "paused");
     const bool matching = active && same_lyric_track(data);
@@ -492,14 +493,14 @@ class LyricsCard : public tessera::Card {
     transition_text(title_, active && *title ? title : plugin_->text("lyrics_button"));
     transition_text(artist_, active ? artist : "");
     const char *message = nullptr;
-    if (lyrics.isNull()) message = "lyrics_choose";
-    else if (!active) message = "start";
-    else if (!std::strcmp(status, "metadata")) message = "lyrics_metadata";
-    else if (!std::strcmp(status, "missing")) message = "lyrics_missing";
-    else if (!std::strcmp(status, "retry")) message = "lyrics_retry";
+    if (!active) message = "start";
+    else if (lyrics.isNull()) message = "lyrics_choose";
     else if (!std::strcmp(line, "unavailable") || (!*status && !std::strcmp(line, "unknown")))
       message = "lyrics_offline";
-    else if (!matching) message = !std::strcmp(status, "ready") ? "lyrics_mismatch" : "lyrics_waiting";
+    else if (!std::strcmp(status, "metadata")) message = "lyrics_metadata";
+    else if (!matching) message = usable_lyric(line) ? "lyrics_mismatch" : "lyrics_waiting";
+    else if (!std::strcmp(status, "missing")) message = "lyrics_missing";
+    else if (!std::strcmp(status, "retry")) message = "lyrics_retry";
     else if (!usable_lyric(line)) message = *coming ? "lyrics_intro" : "lyrics_waiting";
 
     transition_text(line_, message ? plugin_->text(message) : line, true);
