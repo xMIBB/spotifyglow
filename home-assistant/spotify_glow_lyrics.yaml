@@ -6,7 +6,7 @@ rest_command:
     method: get
     timeout: 8
     headers:
-      User-Agent: "Spotify Glow/0.1.0 (Tessera Home Assistant plugin)"
+      User-Agent: "Spotify Glow/0.2.0 (Tessera Home Assistant plugin)"
       Accept: "application/json"
 
 template:
@@ -74,36 +74,49 @@ template:
           cache: sensor.spotify_glow_lyrics_cache
           track: "{{ state_attr(player, 'media_content_id') | default('', true) }}"
           synced: "{{ state_attr(cache, 'synced') | default('', true) }}"
-          same_track: >-
-            {{ track and track == state_attr(cache, 'track') and states(player) in ['playing', 'paused'] }}
+          active: "{{ track and states(player) in ['playing', 'paused'] }}"
+          same_track: "{{ active and track == state_attr(cache, 'track') }}"
+      - variables:
+          lookup: "{{ states(cache) if same_track else 'waiting' }}"
+          lyric_lines: |-
+            {% set lines = namespace(previous='', current='', next='', current_at=-1) %}
+            {% if same_track and not synced %}
+              {% set lines.current = (state_attr(cache, 'plain_first_line') or '') %}
+            {% elif same_track %}
+              {% set position = state_attr(player, 'media_position') | float(0) %}
+              {% set stamp = as_timestamp(state_attr(player, 'media_position_updated_at'), 0) %}
+              {% if is_state(player, 'playing') and stamp > 0 %}
+                {% set position = position + [0, as_timestamp(now()) - stamp] | max %}
+              {% endif %}
+              {% set timed = namespace(items=[]) %}
+              {% for row in synced.splitlines() %}
+                {% set matches = row | regex_findall('^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$') %}
+                {% if matches %}
+                  {% set minute, second, line = matches[0] %}
+                  {% set at = (minute | int) * 60 + (second | float) %}
+                  {% set timed.items = timed.items + [{'at': at, 'line': line}] %}
+                {% endif %}
+              {% endfor %}
+              {% for entry in timed.items | sort(attribute='at') %}
+                {% if entry.at <= position %}
+                  {% if lines.current and entry.at != lines.current_at %}
+                    {% set lines.previous = lines.current %}
+                  {% endif %}
+                  {% set lines.current = entry.line %}
+                  {% set lines.current_at = entry.at %}
+                {% elif not lines.next and entry.line %}
+                  {% set lines.next = entry.line %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+            {{- {'previous': lines.previous[:180], 'current': lines.current[:180], 'next': lines.next[:180]} -}}
     sensor:
       - name: Spotify Glow lyric
         default_entity_id: sensor.spotify_glow_lyric
         unique_id: spotify_glow_lyric
-        state: >-
-          {% if not same_track %}
-            {{ '' }}
-          {% elif not synced %}
-            {{ (state_attr(cache, 'plain_first_line') or '')[:180] }}
-          {% else %}
-            {% set position = state_attr(player, 'media_position') | float(0) %}
-            {% set stamp = as_timestamp(state_attr(player, 'media_position_updated_at'), 0) %}
-            {% if is_state(player, 'playing') and stamp > 0 %}
-              {% set position = position + [0, as_timestamp(now()) - stamp] | max %}
-            {% endif %}
-            {% set current = namespace(at=-1, line='') %}
-            {% for row in synced.splitlines() %}
-              {% set matches = row | regex_findall('^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$') %}
-              {% if matches %}
-                {% set minute, second, line = matches[0] %}
-                {% set at = (minute | int) * 60 + (second | float) %}
-                {% if current.at <= at <= position %}
-                  {% set current.at = at %}
-                  {% set current.line = line %}
-                {% endif %}
-              {% endif %}
-            {% endfor %}
-            {{ current.line[:180] }}
-          {% endif %}
+        state: "{{ lyric_lines.current }}"
         attributes:
-          track: "{{ track if same_track else '' }}"
+          track: "{{ track if active else '' }}"
+          lookup: "{{ lookup }}"
+          previous: "{{ lyric_lines.previous }}"
+          next: "{{ lyric_lines.next }}"

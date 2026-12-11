@@ -10,11 +10,21 @@ A Tessera music tile with album artwork, a gradient that changes with the track,
 
 The tile uses Tessera Plugin API 0.31. Supported controls depend on what the player reports to Home Assistant. For the official integration, start Spotify on an available Spotify Connect device if the player is idle. Some boards do not display pictures.
 
+## Open the player and lyrics
+
+Tap the cover, title or another free area of the tile to open the full-screen player. Playback buttons and the seek bar still control playback directly. The **Lyrics** button in the player's bottom-right corner opens the lyrics view. The tile also has a microphone button that opens it directly.
+
+## Update an existing installation
+
+Replace the existing `/config/tessera-plugins/spotify_glow/` folder with this version of the same folder. In the screen's **Plugins** tab open **Spotify Glow**, choose **Build again** (or install the offered update), and wait for the screen to return online. The existing tile and entity selections are reused.
+
+The new lyrics view works with the earlier lyrics sensor. To show the previous and upcoming lines and more specific lookup status, update the optional Home Assistant package too. Keep the existing entity IDs and reapply your player entity in the new YAML before restarting Home Assistant.
+
 ## Lyrics (optional)
 
 1. Copy `home-assistant/spotify_glow_lyrics.yaml` to your Home Assistant packages directory. If you haven't enabled packages, follow the [Home Assistant packages guide](https://www.home-assistant.io/docs/configuration/packages/).
 2. In your copy of the package, replace every occurrence of `media_player.spotify_your_account` with the entity you chose in Tessera. Check your Home Assistant configuration and restart it.
-3. In the tile inspector choose `sensor.spotify_glow_lyric` under **Lyrics sensor**. Set the tile to **Whole page**. When LRCLIB has synced lyrics, the tile shows the current line. When only plain lyrics are available, it shows the first line. If there is no match, the text area stays blank.
+3. In the tile inspector choose `sensor.spotify_glow_lyric` under **Lyrics sensor**. Set the tile to **Whole page**. When LRCLIB has synced lyrics, the tile shows the current line. When only plain lyrics are available, it shows the first line. The lyrics view tells you if you need to choose a sensor, if it is waiting, or if the provider found no lyrics.
 
 If packages are new to your installation, create `/config/packages/` and add the following to `configuration.yaml`. If there is already a `homeassistant:` section, add only the indented `packages:` line to that section.
 
@@ -24,6 +34,12 @@ homeassistant:
 ```
 
 The lyrics package sends the title, artist, album and duration of the currently tracked song to [LRCLIB](https://lrclib.net/). It keeps the result in Home Assistant and sends just the current line to the tile. The core tile works with the Spotify integration's existing Home Assistant connection.
+
+## Aktualizacja i używanie
+
+Podmień pliki w folderze `/config/tessera-plugins/spotify_glow/`. W zakładce **Plugins** ekranu wybierz **Spotify Glow → Build again** albo zainstaluj dostępną aktualizację.
+
+Dotknij okładki, tytułu lub tła kafelka, żeby otworzyć odtwarzacz na całym ekranie. W prawym dolnym rogu wybierz **Tekst**. Mikrofon na kafelku otwiera tekst od razu. Jeżeli czujnik jest już ustawiony, zachowasz swój wybór. Podmień również opcjonalny pakiet Home Assistanta, jeśli chcesz widzieć poprzedni i następny wers.
 
 ## Instalacja w skrócie
 

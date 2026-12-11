@@ -1,5 +1,7 @@
 #include "spotify_glow.h"
 
+#include "esphome/core/hal.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,7 +16,9 @@ namespace ui = tessera::ui;
 namespace {
 constexpr uint32_t PAUSE = 1, SEEK = 2, PREVIOUS = 16, NEXT = 32, PLAY = 16384;
 constexpr uint32_t MUSIC_ICON = 0xF0387, PLAY_ICON = 0xF040A, PAUSE_ICON = 0xF03E4;
-constexpr uint32_t PREVIOUS_ICON = 0xF04AE, NEXT_ICON = 0xF04AD;
+constexpr uint32_t PREVIOUS_ICON = 0xF04AE, NEXT_ICON = 0xF04AD, LYRICS_ICON = 0xF036C;
+constexpr const char *PLAYER_CARD = "now_playing";
+constexpr const char *LYRICS_CARD = "lyrics", *TILE_LYRICS_CARD = "tile_lyrics";
 constexpr theme::Role PALETTES[][2] = {
     {theme::ENERGY_BATTERY_OUT, theme::CHART_1}, {theme::ENERGY_SOLAR, theme::ENERGY_RETURN},
     {theme::MARK_PURPLE, theme::CHART_1}, {theme::MARK_BLUE, theme::ENERGY_RETURN},
@@ -49,6 +53,21 @@ lv_obj_t *label(lv_obj_t *parent, Font font, theme::Role color, int x, int y, in
   return object;
 }
 
+Key text_key(lv_obj_t *parent, const Box &area, const char *text, Font font = Font::BODY) {
+  auto *surface = ui::block(parent, theme::INSTRUMENT_LINE);
+  area.place(surface);
+  auto *caption = label(surface, font, theme::INSTRUMENT_INK, 0,
+                        (area.h - ui::line_height(font)) / 2, area.w, LV_TEXT_ALIGN_CENTER);
+  ui::set_text(caption, text);
+  ui::takes_taps(surface);
+  return {area, surface, caption};
+}
+
+void paint_key(const Key &key) {
+  ui::set_fill(key.surface, tessera::Tone::NORMAL, theme::INSTRUMENT_LINE);
+  ui::set_color(key.icon, theme::INSTRUMENT_INK);
+}
+
 void set_visible(lv_obj_t *object, bool visible) {
   if (visible) lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
@@ -60,6 +79,21 @@ unsigned palette_for(const char *track) {
   return hash % (sizeof(PALETTES) / sizeof(PALETTES[0]));
 }
 
+bool usable_lyric(const char *line) {
+  return *line && std::strcmp(line, "unknown") && std::strcmp(line, "unavailable");
+}
+
+bool same_lyric_track(JsonObjectConst data) {
+  const char *track = data["attributes"]["media_content_id"] | "";
+  return *track && std::strcmp(track, data["entities"]["lyrics"]["attributes"]["track"] | "") == 0;
+}
+
+void paint_gradient(lv_obj_t *background, unsigned palette) {
+  const auto base = ui::color(theme::INSTRUMENT);
+  lv_obj_set_style_bg_color(background, lv_color_mix(ui::color(PALETTES[palette][0]), base, 98), 0);
+  lv_obj_set_style_bg_grad_color(background, lv_color_mix(ui::color(PALETTES[palette][1]), base, 49), 0);
+}
+
 std::string time_label(float seconds) {
   const int whole = static_cast<int>(seconds);
   char timestamp[20];
@@ -68,44 +102,49 @@ std::string time_label(float seconds) {
 }
 }  // namespace
 
-class PlayerTile : public tessera::Tile {
+class PlayerView {
  public:
-  explicit PlayerTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
+  explicit PlayerView(const tessera::Plugin *plugin) : plugin_(plugin) {}
 
-  void create(const tessera::TileContext &c) override {
-    entity_ = c.entity;
-    const bool compact = c.height < ui::px(200);
+  void create(lv_obj_t *parent, int width, int height, const char *entity, int tile, bool full,
+              bool expanded, bool lyric_preview) {
+    entity_ = entity;
+    tile_ = tile;
+    expanded_ = expanded;
+    const bool compact = height < ui::px(200);
     const int margin = ui::px(compact ? 6 : 12);
     const int gap = ui::px(compact ? 3 : 8);
     const int body_h = ui::line_height(Font::BODY);
     const int key_size = ui::mm(compact ? 7 : 8);
     const int seek_height = compact ? ui::px(14) : ui::mm(7);
-    const int inner_w = c.width - margin * 2;
-    const int inner_h = c.height - margin * 2;
-    const bool wide = inner_w * 100 >= inner_h * (c.full ? 96 : 130);
-    const Font title_font = compact ? Font::BODY : c.full ? Font::HEADLINE : Font::TITLE;
+    const int inner_w = width - margin * 2;
+    const int footer = expanded ? key_size + gap : 0;
+    const int content_h = height - footer;
+    const int inner_h = content_h - margin * 2;
+    const bool wide = inner_w * 100 >= inner_h * (full ? 96 : 130);
+    const Font title_font = compact ? Font::BODY : full ? Font::HEADLINE : Font::TITLE;
     const Font icon_font = compact ? Font::ICON_SMALL : Font::ICON;
     const int title_h = ui::line_height(title_font);
     const int heading_h = compact ? 0 : body_h + gap / 2;
     const int time_h = compact ? 0 : body_h;
     const int controls_h = heading_h + title_h + body_h + gap * 2 + seek_height + time_h + key_size;
-    const bool wants_lyrics = (c.options["lyrics"] | "")[0] != '\0';
-    const bool show_lyrics = wants_lyrics && !compact && inner_h >= controls_h + body_h * 2 + gap * 2;
+    const bool show_lyrics = lyric_preview && !compact && inner_h >= controls_h + body_h * 2 + gap * 2;
     const int lyric_h = show_lyrics ? body_h * 2 + gap : 0;
     const int player_h = controls_h + lyric_h;
-    const int max_wide_art = std::min(inner_w * 43 / 100, inner_w - key_size * 3 - gap * 4);
+    const int min_controls_w = key_size * (expanded ? 3 : 4) + gap * 4;
+    const int max_wide_art = std::min(inner_w * 43 / 100, inner_w - min_controls_w);
     const int available_art = wide ? std::min(inner_h, max_wide_art) : inner_h - player_h - gap;
     const int art_size = std::min(inner_w, std::max(0, available_art));
     const bool show_art = art_size >= ui::mm(8);
-    const int art_x = wide ? margin : (c.width - art_size) / 2;
-    const int art_y = wide ? (c.height - art_size) / 2 : margin;
+    const int art_x = wide ? margin : (width - art_size) / 2;
+    const int art_y = wide ? (content_h - art_size) / 2 : margin;
     const int player_x = wide && show_art ? art_x + art_size + gap * 2 : margin;
-    const int player_w = c.width - margin - player_x;
-    const int player_y = wide || !show_art ? std::max(margin, (c.height - player_h) / 2) : art_y + art_size + gap;
+    const int player_w = width - margin - player_x;
+    const int player_y = wide || !show_art ? std::max(margin, (content_h - player_h) / 2) : art_y + art_size + gap;
     const auto align = wide ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER;
 
-    background_ = ui::block(c.parent, theme::INSTRUMENT);
-    Box{0, 0, c.width, c.height}.place(background_);
+    background_ = ui::block(parent, theme::INSTRUMENT);
+    Box{0, 0, width, height}.place(background_);
     lv_obj_set_style_bg_grad_dir(background_, LV_GRAD_DIR_VER, 0);
     if (show_art) create_art(background_, {art_x, art_y, art_size, art_size});
 
@@ -138,21 +177,32 @@ class PlayerTile : public tessera::Tile {
                               player_w - player_w / 2, LV_TEXT_ALIGN_RIGHT);
     }
     const int key_y = time_y + time_h + gap;
-    const int spacing = std::min(key_size + gap, (player_w - key_size) / 2);
-    const int key_x = player_x + (player_w - key_size) / 2;
+    const int controls_w = expanded ? player_w : player_w - key_size - gap;
+    const int spacing = std::min(key_size + gap, (controls_w - key_size) / 2);
+    const int key_x = player_x + (controls_w - key_size) / 2;
     create_key(previous_, {key_x - spacing, key_y, key_size, key_size}, PREVIOUS_ICON, icon_font, false);
     create_key(play_, {key_x, key_y, key_size, key_size}, PLAY_ICON, icon_font, true);
     create_key(next_, {key_x + spacing, key_y, key_size, key_size}, NEXT_ICON, icon_font, false);
 
+    if (expanded) {
+      const auto *caption = plugin_->text("lyrics_button");
+      const int button_w = std::max(key_size, ui::text_width(caption, Font::BODY) + 2 * gap);
+      lyrics_key_ = text_key(background_, {width - margin - button_w, height - margin - key_size, button_w, key_size},
+                             caption);
+    } else {
+      lyrics_key_ = text_key(background_, {width - margin - key_size, height - margin - key_size, key_size, key_size},
+                             ui::icon(LYRICS_ICON).c_str(), icon_font);
+    }
+
     if (show_lyrics) {
       lyric_ = ui::text(background_, Font::BODY, theme::INSTRUMENT_GLOW);
-      Box{player_x, key_y + key_size + gap, player_w, body_h * 2}.place(lyric_);
+      Box{player_x, key_y + key_size + gap, controls_w, body_h * 2}.place(lyric_);
       lv_obj_set_style_text_align(lyric_, LV_TEXT_ALIGN_CENTER, 0);
     }
     on_theme();
   }
 
-  void on_state(JsonObjectConst data) override {
+  void on_state(JsonObjectConst data) {
     const auto attrs = data["attributes"].as<JsonObjectConst>();
     const char *state = data["state"] | "";
     const bool connected = *state && std::strcmp(state, "unavailable") && std::strcmp(state, "unknown");
@@ -171,16 +221,13 @@ class PlayerTile : public tessera::Tile {
     const auto palette = has_track ? palette_for(*track ? track : title) : 0;
     if (palette_ != palette) {
       palette_ = palette;
-      paint_background();
+      paint_gradient(background_, palette_);
     }
     const char *status = playing_ ? "playing" : paused ? "paused" : "buffering";
     if (status_) ui::set_text(status_, has_track ? plugin_->text(status) : "");
     ui::set_text(title_, has_track ? title : plugin_->text(!*state ? "choose" : !connected ? "offline" : "idle"));
     ui::set_text(artist_, has_track ? (attrs["media_artist"] | "") : connected ? plugin_->text("start") : "");
-    if (art_) {
-      if (!has_track) set_visible(art_icon_, true);
-      ui::set_picture(art_, has_track ? "cover:" + std::string(entity_.c_str()) : "", tessera::Fit::COVER);
-    }
+    if (art_) update_art(has_track, track, title, attrs["media_artist"] | "");
 
     set_visible(previous_.surface, features_ & PREVIOUS);
     set_visible(play_.surface, features_ & (playing_ ? PAUSE : PLAY));
@@ -195,19 +242,22 @@ class PlayerTile : public tessera::Tile {
 
     if (lyric_) {
       const auto lyrics = data["entities"]["lyrics"];
-      const char *line_track = lyrics["attributes"]["track"] | "";
       const char *line = lyrics["state"] | "";
-      const bool valid_line = has_track && *track && std::strcmp(track, line_track) == 0
-                              && std::strcmp(line, "unknown") && std::strcmp(line, "unavailable");
-      ui::set_text(lyric_, valid_line ? line : "");
+      ui::set_text(lyric_, has_track && same_lyric_track(data) && usable_lyric(line) ? line : "");
     }
   }
 
-  void on_picture(lv_obj_t *place, tessera::PictureState state) override {
+  void on_picture(lv_obj_t *place, tessera::PictureState state) {
     if (place == art_) set_visible(art_icon_, state != tessera::PictureState::SHOWN);
   }
 
-  void on_tick(uint32_t epoch) override {
+  void on_tick(uint32_t epoch) {
+    // The core releases the cached cover while the place is empty. Allow a picture round
+    // before asking for the same address, even when lyric updates cause extra ticks.
+    if (cover_clearing_ && esphome::millis() - cover_cleared_at_ >= 1500u) {
+      cover_clearing_ = false;
+      if (!cover_track_.empty()) request_cover();
+    }
     if (duration_ <= 0) return;
     const float since = playing_ && updated_at_ && epoch >= updated_at_ ? epoch - updated_at_ : 0;
     const float seconds = std::min(duration_, position_ + since);
@@ -220,10 +270,11 @@ class PlayerTile : public tessera::Tile {
     if (elapsed_) ui::set_text(elapsed_, time_label(seconds));
   }
 
-  void on_tap() override {
-    if (entity_.empty()) return;
+  void on_tap() {
     const auto point = tessera::tap_point();
-    if (play_.box.contains(point.x, point.y) && (features_ & (playing_ ? PAUSE : PLAY))) {
+    if (lyrics_key_.box.contains(point.x, point.y)) {
+      open_card(expanded_ ? LYRICS_CARD : TILE_LYRICS_CARD);
+    } else if (play_.box.contains(point.x, point.y) && (features_ & (playing_ ? PAUSE : PLAY))) {
       tessera::wish(entity_.c_str(), tessera::Wish::PLAYING, playing_ ? "0" : "1");
     } else if (previous_.box.contains(point.x, point.y) && (features_ & PREVIOUS)) {
       tessera::action("media_player.media_previous_track", entity_.c_str());
@@ -234,11 +285,15 @@ class PlayerTile : public tessera::Tile {
       const float fraction = static_cast<float>(point.x - seek_box_.x) / std::max(1, seek_box_.w - 1);
       fields["seek_position"] = std::lround(duration_ * fraction);
       tessera::action("media_player.media_seek", entity_.c_str(), fields.as<JsonObjectConst>());
+    } else if (!expanded_) {
+      open_card(PLAYER_CARD);
     }
   }
 
-  void on_theme() override {
-    paint_background();
+  void on_theme() {
+    if (!expanded_) ui::set_card_color(CardColor::INSTRUMENT);
+    paint_gradient(background_, palette_);
+    paint_key(lyrics_key_);
     if (status_) ui::set_color(status_, theme::INSTRUMENT_GLOW);
     if (lyric_) ui::set_color(lyric_, theme::INSTRUMENT_GLOW);
     for (auto *text : {title_, artist_, elapsed_, duration_label_, art_icon_}) {
@@ -255,11 +310,27 @@ class PlayerTile : public tessera::Tile {
   }
 
  private:
-  void paint_background() {
-    ui::set_card_color(CardColor::INSTRUMENT);
-    const auto base = ui::color(theme::INSTRUMENT);
-    lv_obj_set_style_bg_color(background_, lv_color_mix(ui::color(PALETTES[palette_][0]), base, 98), 0);
-    lv_obj_set_style_bg_grad_color(background_, lv_color_mix(ui::color(PALETTES[palette_][1]), base, 49), 0);
+  void open_card(const char *id) {
+    tessera::open_card(plugin_->plugin_id(), id, entity_.c_str(), tile_, plugin_->text("player_title"));
+  }
+
+  void request_cover() {
+    if (!entity_.empty()) ui::set_picture(art_, "cover:" + std::string(entity_.c_str()), tessera::Fit::COVER);
+  }
+
+  void update_art(bool has_track, const char *track, const char *title, const char *artist) {
+    std::string key;
+    if (has_track) key = *track ? track : std::string(title) + '\n' + artist;
+    if (key == cover_track_.c_str()) return;
+    const bool replaces_cover = !cover_track_.empty();
+    cover_track_ = key.c_str();
+    if (replaces_cover) {
+      cover_clearing_ = true;
+      cover_cleared_at_ = esphome::millis();
+      ui::set_picture(art_, "", tessera::Fit::COVER);
+      set_visible(art_icon_, true);
+    }
+    if (has_track && !cover_clearing_) request_cover();
   }
 
   void create_art(lv_obj_t *parent, const Box &area) {
@@ -287,21 +358,164 @@ class PlayerTile : public tessera::Tile {
   }
 
   const tessera::Plugin *plugin_;
-  tessera::Text entity_;
+  tessera::Text entity_, cover_track_;
+  int tile_ = -1;
   unsigned palette_ = 0;
-  bool playing_ = false, seekable_ = false;
+  uint32_t cover_cleared_at_ = 0;
+  bool cover_clearing_ = false, playing_ = false, seekable_ = false, expanded_ = false;
   uint32_t features_ = 0, updated_at_ = 0;
   float duration_ = 0, position_ = 0;
   int fill_width_ = -1;
   Box seek_box_;
-  Key previous_, play_, next_;
+  Key previous_, play_, next_, lyrics_key_;
   lv_obj_t *background_{}, *art_{}, *art_back_{}, *art_icon_{};
   lv_obj_t *status_{}, *title_{}, *artist_{}, *lyric_{};
   lv_obj_t *seek_target_{}, *track_{}, *fill_{}, *elapsed_{}, *duration_label_{};
 };
 
+class PlayerTile : public tessera::Tile {
+ public:
+  explicit PlayerTile(const tessera::Plugin *plugin) : view_(plugin) {}
+  void create(const tessera::TileContext &c) override {
+    view_.create(c.parent, c.width, c.height, c.entity, c.tile, c.full, false, (c.options["lyrics"] | "")[0] != '\0');
+  }
+  void on_state(JsonObjectConst data) override { view_.on_state(data); }
+  void on_theme() override { view_.on_theme(); }
+  void on_tick(uint32_t epoch) override { view_.on_tick(epoch); }
+  void on_tap() override { view_.on_tap(); }
+  void on_picture(lv_obj_t *place, tessera::PictureState state) override { view_.on_picture(place, state); }
+
+ private:
+  PlayerView view_;
+};
+
+class PlayerCard : public tessera::Card {
+ public:
+  explicit PlayerCard(const tessera::Plugin *plugin) : view_(plugin) {}
+  void open(const tessera::CardContext &c) override {
+    view_.create(c.parent, c.width, c.height, c.entity, c.tile, true, true, true);
+  }
+  void on_state(JsonObjectConst data) override { view_.on_state(data); }
+  void on_theme() override { view_.on_theme(); }
+  void on_tick(uint32_t epoch) override { view_.on_tick(epoch); }
+  void on_tap() override { view_.on_tap(); }
+  void on_picture(lv_obj_t *place, tessera::PictureState state) override { view_.on_picture(place, state); }
+
+ private:
+  PlayerView view_;
+};
+
+class LyricsCard : public tessera::Card {
+ public:
+  LyricsCard(const tessera::Plugin *plugin, bool from_player) : plugin_(plugin), from_player_(from_player) {}
+
+  void open(const tessera::CardContext &c) override {
+    entity_ = c.entity;
+    tile_ = c.tile;
+    background_ = ui::block(c.parent, theme::INSTRUMENT);
+    Box{0, 0, c.width, c.height}.place(background_);
+    lv_obj_set_style_bg_grad_dir(background_, LV_GRAD_DIR_VER, 0);
+    const int margin = ui::px(12), gap = ui::px(9);
+    const int width = c.width - margin * 2, key_h = ui::mm(8);
+    const int title_h = ui::line_height(Font::TITLE), body_h = ui::line_height(Font::BODY);
+    title_ = label(background_, Font::TITLE, theme::INSTRUMENT_INK, margin, margin, width, LV_TEXT_ALIGN_CENTER);
+    ui::marquee(title_);
+    artist_ = label(background_, Font::BODY, theme::INSTRUMENT_MUTED, margin, margin + title_h, width,
+                    LV_TEXT_ALIGN_CENTER);
+    const auto *caption = plugin_->text("player_button");
+    const int button_w = std::max(key_h, ui::text_width(caption, Font::BODY) + 2 * gap);
+    player_key_ = text_key(background_, {c.width - margin - button_w, c.height - margin - key_h, button_w, key_h},
+                           caption);
+
+    const int area_y = margin + title_h + body_h + gap;
+    const int area_h = c.height - margin - key_h - gap - area_y;
+    const Font lyric_font = area_h >= ui::px(160) ? Font::HEADLINE : Font::BODY_LARGE;
+    const int line_h = ui::line_height(lyric_font);
+    const bool surroundings = area_h >= line_h * 2 + (body_h + gap) * 2;
+    const int active_h = std::min(line_h * 2, std::max(line_h, area_h));
+    const int active_y = area_y + std::max(0, (area_h - active_h) / 2);
+    line_ = lyric_label({margin, active_y, width, active_h}, lyric_font, theme::INSTRUMENT_GLOW);
+    if (surroundings) {
+      previous_ = lyric_label({margin, active_y - gap - body_h, width, body_h}, Font::BODY, theme::INSTRUMENT_MUTED);
+      next_ = lyric_label({margin, active_y + active_h + gap, width, body_h}, Font::BODY, theme::INSTRUMENT_MUTED);
+    }
+    on_theme();
+  }
+
+  void on_state(JsonObjectConst data) override {
+    const auto attrs = data["attributes"];
+    const auto lyrics = data["entities"]["lyrics"].as<JsonObjectConst>();
+    const char *title = attrs["media_title"] | "";
+    const char *state = data["state"] | "";
+    const char *track = attrs["media_content_id"] | "";
+    const char *line = lyrics["state"] | "";
+    const char *status = lyrics["attributes"]["lookup"] | "";
+    const bool active = *title && (!std::strcmp(state, "playing") || !std::strcmp(state, "paused"));
+    const bool matching = active && same_lyric_track(data);
+    palette_ = active ? palette_for(*track ? track : title) : 0;
+    paint_gradient(background_, palette_);
+    ui::set_text(title_, active ? title : plugin_->text("lyrics_button"));
+    ui::set_text(artist_, active ? (attrs["media_artist"] | "") : "");
+    const char *message = nullptr;
+    if (lyrics.isNull()) message = "lyrics_choose";
+    else if (!active) message = "start";
+    else if (matching && !std::strcmp(status, "missing")) message = "lyrics_missing";
+    else if (!std::strcmp(line, "unavailable") || (!*status && !std::strcmp(line, "unknown")))
+      message = "lyrics_offline";
+    else if (!matching) message = "lyrics_waiting";
+    else if (!usable_lyric(line)) message = "lyrics_waiting";
+
+    ui::set_text(line_, message ? plugin_->text(message) : line);
+    if (previous_) ui::set_text(previous_, matching && !message ? (lyrics["attributes"]["previous"] | "") : "");
+    if (next_) ui::set_text(next_, matching ? (lyrics["attributes"]["next"] | "") : "");
+  }
+
+  void on_theme() override {
+    paint_gradient(background_, palette_);
+    paint_key(player_key_);
+    ui::set_color(title_, theme::INSTRUMENT_INK);
+    ui::set_color(artist_, theme::INSTRUMENT_MUTED);
+    ui::set_color(line_, theme::INSTRUMENT_GLOW);
+    if (previous_) ui::set_color(previous_, theme::INSTRUMENT_MUTED);
+    if (next_) ui::set_color(next_, theme::INSTRUMENT_MUTED);
+  }
+
+  void on_tap() override {
+    const auto point = tessera::tap_point();
+    if (player_key_.box.contains(point.x, point.y)) open_player();
+  }
+
+  bool on_back() override {
+    if (!from_player_) return false;
+    return open_player();
+  }
+
+ private:
+  lv_obj_t *lyric_label(const Box &box, Font font, theme::Role role) {
+    auto *object = ui::text(background_, font, role);
+    box.place(object);
+    lv_obj_set_style_text_align(object, LV_TEXT_ALIGN_CENTER, 0);
+    return object;
+  }
+
+  bool open_player() {
+    return tessera::open_card(plugin_->plugin_id(), PLAYER_CARD, entity_.c_str(), tile_, plugin_->text("player_title"));
+  }
+
+  const tessera::Plugin *plugin_;
+  bool from_player_;
+  tessera::Text entity_;
+  int tile_ = -1;
+  unsigned palette_ = 0;
+  Key player_key_;
+  lv_obj_t *background_{}, *title_{}, *artist_{}, *line_{}, *previous_{}, *next_{};
+};
+
 void SpotifyGlow::setup() {
   add_tile("player", [this]() { return new PlayerTile(this); });
+  add_card("now_playing", [this]() { return new PlayerCard(this); });
+  add_card("lyrics", [this]() { return new LyricsCard(this, true); });
+  add_card("tile_lyrics", [this]() { return new LyricsCard(this, false); });
 }
 
 }  // namespace esphome::spotify_glow

@@ -5,7 +5,8 @@
     "tile_name": "Spotify Glow",
     "tile_example": "Teraz odtwarzane",
     "lyrics": "Czujnik tekstu piosenki",
-    "lyrics_hint": "Opcjonalnie. Wybierz czujnik Spotify Glow przypisany do tego odtwarzacza."
+    "lyrics_hint": "Opcjonalnie. Wybierz czujnik Spotify Glow przypisany do tego odtwarzacza.",
+    "lyrics_view": "Tekst piosenki"
   },
   "screen": {
     "playing": "Teraz odtwarzane",
@@ -14,6 +15,13 @@
     "start": "Włącz muzykę w Spotify",
     "choose": "Wybierz odtwarzacz Spotify",
     "offline": "Odtwarzacz niedostępny",
-    "buffering": "Buforowanie"
+    "buffering": "Buforowanie",
+    "lyrics_button": "Tekst",
+    "player_button": "Odtwarzacz",
+    "player_title": "Spotify Glow",
+    "lyrics_choose": "Wybierz czujnik tekstu w ustawieniach kafelka",
+    "lyrics_offline": "Czujnik tekstu niedostępny",
+    "lyrics_waiting": "Czekam na tekst",
+    "lyrics_missing": "Brak tekstu dla tego utworu"
   }
 }

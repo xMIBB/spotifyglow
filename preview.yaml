@@ -3,7 +3,7 @@ tiles:
     name: Playing
     entity: media_player.spotify_demo
     options: {lyrics: sensor.spotify_glow_lyric}
-    sizes: [2x2, 4x2, 4x4]
+    sizes: [2x2]
   - tile: player
     name: Paused
     entity: media_player.spotify_paused
@@ -39,7 +39,11 @@ states:
     attributes: {supported_features: 16435}
   sensor.spotify_glow_lyric:
     state: The city lights drift out to sea
-    attributes: {track: "spotify:track:preview_after_the_rain"}
+    attributes:
+      track: "spotify:track:preview_after_the_rain"
+      previous: We wait until the rain has gone
+      next: A little silver on the shore
+      lookup: ready
 
 pictures:
   /api/image/serve/spotify_glow_demo: preview/after-the-rain.png
